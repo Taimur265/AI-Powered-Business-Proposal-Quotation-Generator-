@@ -1,0 +1,312 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Authentication Models
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  password      String
+  name          String?
+  emailVerified DateTime?
+  image         String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  businessProfile BusinessProfile?
+  clients         Client[]
+  proposals       Proposal[]
+  quotes          Quote[]
+  invoices        Invoice[]
+  contracts       Contract[]
+  templates       Template[]
+  teamMembers     TeamMember[]
+}
+
+model BusinessProfile {
+  id                 String   @id @default(cuid())
+  userId             String   @unique
+  user               User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  businessName       String
+  logo               String?
+  email              String
+  phone              String?
+  website            String?
+  address            String?
+  city               String?
+  country            String   @default("Pakistan")
+  taxId              String?  // NTN/STRN for Pakistan
+
+  // Services and pricing
+  services           Json     @default("[]") // Array of service objects
+  pricingStructure   String   @default("project") // hourly, project, retainer
+  defaultCurrency    String   @default("PKR")
+
+  // Payment details
+  bankName           String?
+  bankAccount        String?
+  iban               String?
+  easypaisa          String?
+  jazzcash           String?
+
+  // Terms
+  paymentTerms       String?
+  termsConditions    String?
+
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+}
+
+model TeamMember {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  name        String
+  role        String
+  email       String?
+  phone       String?
+  bio         String?
+  image       String?
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+// Client Management
+model Client {
+  id              String   @id @default(cuid())
+  userId          String
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  companyName     String
+  contactPerson   String
+  email           String
+  phone           String?
+  website         String?
+  address         String?
+  city            String?
+  country         String   @default("Pakistan")
+
+  industry        String?
+  companySize     String?  // startup, sme, enterprise
+  taxId           String?
+
+  notes           String?
+  lifetimeValue   Float    @default(0)
+
+  proposals       Proposal[]
+  quotes          Quote[]
+  invoices        Invoice[]
+  contracts       Contract[]
+
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+// Proposal System
+model Proposal {
+  id              String   @id @default(cuid())
+  proposalNumber  String   @unique
+  userId          String
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  clientId        String
+  client          Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  // Project details
+  projectType     String
+  projectTitle    String
+  projectDescription String?
+  projectGoals    String?
+  timeline        String?
+  budgetRange     String?
+  painPoints      String?
+
+  // Proposal settings
+  tone            String   @default("professional")
+  length          String   @default("standard")
+  pricingDisplay  String   @default("single")
+
+  // Generated content
+  sections        Json     @default("{}") // All proposal sections
+  totalAmount     Float    @default(0)
+  currency        String   @default("PKR")
+
+  // Status tracking
+  status          String   @default("draft") // draft, sent, viewed, accepted, rejected
+  validUntil      DateTime?
+  sentAt          DateTime?
+  viewedAt        DateTime?
+  acceptedAt      DateTime?
+
+  // Analytics
+  viewCount       Int      @default(0)
+  timeSpentViewing Int     @default(0) // seconds
+
+  // Versioning
+  version         Int      @default(1)
+
+  quotes          Quote[]
+  contracts       Contract[]
+
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+// Quote System
+model Quote {
+  id            String   @id @default(cuid())
+  quoteNumber   String   @unique
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  clientId      String
+  client        Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  proposalId    String?
+  proposal      Proposal? @relation(fields: [proposalId], references: [id])
+
+  projectDescription String?
+
+  // Line items
+  lineItems     Json     @default("[]")
+
+  // Calculations
+  subtotal      Float    @default(0)
+  discount      Float    @default(0)
+  discountType  String   @default("percentage") // percentage, fixed
+  taxRate       Float    @default(0)
+  taxAmount     Float    @default(0)
+  total         Float    @default(0)
+  currency      String   @default("PKR")
+
+  // Payment terms
+  paymentTerms  String?
+  paymentSchedule Json   @default("[]")
+
+  notes         String?
+
+  // Status
+  status        String   @default("draft") // draft, sent, accepted, rejected, expired
+  validUntil    DateTime?
+  sentAt        DateTime?
+  acceptedAt    DateTime?
+
+  invoices      Invoice[]
+
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+// Invoice System
+model Invoice {
+  id              String   @id @default(cuid())
+  invoiceNumber   String   @unique
+  userId          String
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  clientId        String
+  client          Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  quoteId         String?
+  quote           Quote?   @relation(fields: [quoteId], references: [id])
+
+  // Line items
+  lineItems       Json     @default("[]")
+  description     String?
+
+  // Calculations
+  subtotal        Float    @default(0)
+  discount        Float    @default(0)
+  taxRate         Float    @default(0)
+  taxAmount       Float    @default(0)
+  total           Float    @default(0)
+  currency        String   @default("PKR")
+
+  // Payment
+  dueDate         DateTime
+  paymentTerms    String?  // Net 14, Net 30, etc.
+  paidAmount      Float    @default(0)
+  paidAt          DateTime?
+  paymentMethod   String?
+
+  // Status
+  status          String   @default("draft") // draft, sent, viewed, paid, partial, overdue
+  sentAt          DateTime?
+
+  // Reminders
+  remindersSent   Int      @default(0)
+  lastReminderAt  DateTime?
+
+  payments        Payment[]
+
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+model Payment {
+  id            String   @id @default(cuid())
+  invoiceId     String
+  invoice       Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  amount        Float
+  method        String   // bank_transfer, jazzcash, easypaisa, stripe, etc.
+  reference     String?
+  notes         String?
+
+  paidAt        DateTime @default(now())
+  createdAt     DateTime @default(now())
+}
+
+// Contract System
+model Contract {
+  id              String   @id @default(cuid())
+  contractNumber  String   @unique
+  userId          String
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  clientId        String
+  client          Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  proposalId      String?
+  proposal        Proposal? @relation(fields: [proposalId], references: [id])
+
+  // Contract type
+  contractType    String   @default("fixed") // fixed, hourly, retainer
+  jurisdiction    String   @default("Pakistan")
+
+  // Content
+  sections        Json     @default("{}")
+  terms           Json     @default("{}")
+
+  // Signatures
+  providerSignature String?
+  providerSignedAt  DateTime?
+  clientSignature   String?
+  clientSignedAt    DateTime?
+
+  status          String   @default("draft") // draft, sent, signed, completed
+
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+// Template System
+model Template {
+  id          String   @id @default(cuid())
+  userId      String?
+  user        User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  name        String
+  type        String   // proposal, quote, invoice, contract, section, email
+  category    String?  // industry, project_type, visual_style
+
+  content     Json     @default("{}")
+  isSystem    Boolean  @default(false)
+  isPublic    Boolean  @default(false)
+
+  usageCount  Int      @default(0)
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
